@@ -1,0 +1,37 @@
+server:
+  port: ${PORT:8085}
+
+grpc:
+  server:
+    port: ${GRPC_PORT:9095}
+  client:
+    meters:
+      address: static://${METERS_GRPC_HOST:localhost}:${METERS_GRPC_PORT:9094}
+      negotiation-type: plaintext
+
+spring:
+  application:
+    name: price-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/price_db
+    username: ${DB_USER:solar}
+    password: ${DB_PASSWORD:solar}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+pricing:
+  currency: TND
+  base-price: 0.180
+  min-price: 0.080
+  max-price: 0.450
+  window-seconds: 60
+  refresh-ms: 5000
+  meters-timeout-ms: 2000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
