@@ -1,0 +1,73 @@
+server:
+  port: ${PORT:8082}
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: exchanges-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/exchanges_db
+    username: ${DB_USER:solar}
+    password: ${DB_PASSWORD:solar}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  mvc:
+    async:
+      request-timeout: -1
+
+grpc:
+  client:
+    price:
+      address: static://${PRICE_GRPC_HOST:localhost}:${PRICE_GRPC_PORT:9095}
+      negotiation-type: plaintext
+
+clients:
+  http-timeout-ms: 3000
+  producers:
+    url: ${PRODUCERS_URL:http://localhost:8081}
+  certificates:
+    url: ${CERTIFICATES_URL:http://localhost:8083}
+  grid-operator:
+    url: ${GRID_OPERATOR_URL:http://localhost:8086/ws}
+    timeout-ms: 3000
+  price:
+    timeout-ms: 2000
+    default-price: 0.180
+
+invoices:
+  vat-rate: 0.19
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      price:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+  retry:
+    instances:
+      grid:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.ws.client.WebServiceIOException
+        ignore-exceptions:
+          - org.springframework.ws.soap.client.SoapFaultClientException
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,retries
