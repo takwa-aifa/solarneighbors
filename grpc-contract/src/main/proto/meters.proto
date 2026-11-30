@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package solarneighbors.meters;
+
+option java_multiple_files = true;
+option java_package = "com.solarneighbors.grpc.meters";
+option java_outer_classname = "MetersProto";
+
+// Meters microservice: receives smart-meter readings and aggregates production.
+service MeterService {
+  // Client streaming: a meter (or a gateway of meters) pushes readings continuously,
+  // the server answers once with a summary when the client closes the stream.
+  rpc SendReadings (stream MeterReading) returns (ReadingSummary);
+
+  // Unary: aggregated production/consumption over a sliding time window.
+  rpc GetAggregatedProduction (AggregationRequest) returns (AggregatedProduction);
+}
+
+message MeterReading {
+  string meter_id = 1;
+  double production_kwh = 2;   // energy produced since previous reading
+  double consumption_kwh = 3;  // energy consumed since previous reading
+  int64 timestamp_epoch_ms = 4;
+}
+
+message ReadingSummary {
+  int32 received_count = 1;
+  double total_production_kwh = 2;
+  double total_consumption_kwh = 3;
+  string message = 4;
+}
+
+message AggregationRequest {
+  int32 window_seconds = 1;   // 0 => server default
+}
+
+message AggregatedProduction {
+  double total_production_kwh = 1;
+  double total_consumption_kwh = 2;
+  int32 active_meters = 3;
+  int32 window_seconds = 4;
+}

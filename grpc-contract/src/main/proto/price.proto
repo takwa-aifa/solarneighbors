@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package solarneighbors.price;
+
+option java_multiple_files = true;
+option java_package = "com.solarneighbors.grpc.price";
+option java_outer_classname = "PriceProto";
+
+// Price microservice: dynamic price computed from supply (production) and demand (consumption).
+service PriceService {
+  // Unary: latest computed price.
+  rpc GetCurrentPrice (PriceRequest) returns (PriceQuote);
+
+  // Server streaming: the server pushes every new price to the subscriber.
+  rpc StreamPrices (PriceRequest) returns (stream PriceQuote);
+}
+
+message PriceRequest {
+  string client_id = 1; // optional, for logs
+}
+
+message PriceQuote {
+  double price_per_kwh = 1;
+  string currency = 2;
+  double supply_kwh = 3;
+  double demand_kwh = 4;
+  int64 computed_at_epoch_ms = 5;
+}
