@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: meter-simulator
+  main:
+    web-application-type: none
+
+grpc:
+  client:
+    meters:
+      address: static://${METERS_GRPC_HOST:localhost}:${METERS_GRPC_PORT:9094}
+      negotiation-type: plaintext
+    price:
+      address: static://${PRICE_GRPC_HOST:localhost}:${PRICE_GRPC_PORT:9095}
+      negotiation-type: plaintext
+
+simulator:
+  meter-ids: MTR-1001,MTR-1002,MTR-1003,MTR-1004,MTR-1005
+  interval-ms: 2000
+  batch-size: 10            # readings per meter before closing a stream (-> ReadingSummary)
+  day-period-ms: 180000     # one simulated "day" of sunshine every 3 minutes
