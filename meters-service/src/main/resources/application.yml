@@ -1,0 +1,27 @@
+server:
+  port: ${PORT:8084}
+
+grpc:
+  server:
+    port: ${GRPC_PORT:9094}
+
+spring:
+  application:
+    name: meters-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/meters_db
+    username: ${DB_USER:solar}
+    password: ${DB_PASSWORD:solar}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+meters:
+  default-window-seconds: 60
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
