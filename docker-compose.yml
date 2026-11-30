@@ -1,0 +1,170 @@
+name: solarneighbors
+
+x-healthcheck: &java-health
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 40s
+
+x-db-env: &db-env
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_USER: solar
+  DB_PASSWORD: solar
+
+services:
+  # ---------------- Storage ----------------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: solar
+      POSTGRES_PASSWORD: solar
+      POSTGRES_DB: solar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    ports:
+      - "5432:5432"
+    networks: [solar-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U solar"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---------------- SOAP ----------------
+  grid-operator-service:
+    build: { context: ., dockerfile: grid-operator-service/Dockerfile }
+    environment:
+      GRID_DB_PATH: /data/gridoperator
+    volumes:
+      - griddata:/data          # H2 file persisted
+    ports:
+      - "8086:8086"
+    networks: [solar-net]
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health | grep -q UP"]
+
+  # ---------------- gRPC ----------------
+  meters-service:
+    build: { context: ., dockerfile: meters-service/Dockerfile }
+    environment:
+      <<: *db-env
+    ports:
+      - "8084:8084"
+      - "9094:9094"
+    networks: [solar-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q UP"]
+
+  price-service:
+    build: { context: ., dockerfile: price-service/Dockerfile }
+    environment:
+      <<: *db-env
+      METERS_GRPC_HOST: meters-service
+      METERS_GRPC_PORT: 9094
+    ports:
+      - "8085:8085"
+      - "9095:9095"
+    networks: [solar-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+      meters-service: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q UP"]
+
+  meter-simulator:
+    build: { context: ., dockerfile: meter-simulator/Dockerfile }
+    environment:
+      METERS_GRPC_HOST: meters-service
+      METERS_GRPC_PORT: 9094
+      PRICE_GRPC_HOST: price-service
+      PRICE_GRPC_PORT: 9095
+    networks: [solar-net]
+    depends_on:
+      meters-service: { condition: service_healthy }
+      price-service: { condition: service_healthy }
+
+  # ---------------- REST ----------------
+  producers-service:
+    build: { context: ., dockerfile: producers-service/Dockerfile }
+    environment:
+      <<: *db-env
+      GRID_OPERATOR_URL: http://grid-operator-service:8086/ws
+    ports:
+      - "8081:8081"
+    networks: [solar-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+      grid-operator-service: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q UP"]
+
+  certificates-service:
+    build: { context: ., dockerfile: certificates-service/Dockerfile }
+    environment:
+      <<: *db-env
+      CERT_SECRET: solarneighbors-demo-secret
+    ports:
+      - "8083:8083"
+    networks: [solar-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q UP"]
+
+  exchanges-service:
+    build: { context: ., dockerfile: exchanges-service/Dockerfile }
+    environment:
+      <<: *db-env
+      PRODUCERS_URL: http://producers-service:8081
+      CERTIFICATES_URL: http://certificates-service:8083
+      GRID_OPERATOR_URL: http://grid-operator-service:8086/ws
+      PRICE_GRPC_HOST: price-service
+      PRICE_GRPC_PORT: 9095
+    ports:
+      - "8082:8082"
+    networks: [solar-net]
+    depends_on:
+      postgres: { condition: service_healthy }
+      producers-service: { condition: service_healthy }
+      certificates-service: { condition: service_healthy }
+      grid-operator-service: { condition: service_healthy }
+      price-service: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q UP"]
+
+  # ---------------- Single entry point ----------------
+  api-gateway:
+    build: { context: ., dockerfile: api-gateway/Dockerfile }
+    environment:
+      API_KEY: solar-secret-key
+      PRODUCERS_URL: http://producers-service:8081
+      EXCHANGES_URL: http://exchanges-service:8082
+      CERTIFICATES_URL: http://certificates-service:8083
+    ports:
+      - "8080:8080"
+    networks: [solar-net]
+    depends_on:
+      producers-service: { condition: service_healthy }
+      exchanges-service: { condition: service_healthy }
+      certificates-service: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+
+networks:
+  solar-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  griddata:

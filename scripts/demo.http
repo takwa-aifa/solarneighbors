@@ -1,0 +1,75 @@
+### SolarNeighbors – demo requests (IntelliJ HTTP Client / VS Code "REST Client")
+@gw = http://localhost:8080/api/v1
+@key = solar-secret-key
+
+### 1. Register a producer (REST -> SOAP CheckConnection)
+POST {{gw}}/producers
+Content-Type: application/json
+X-API-KEY: {{key}}
+
+{ "name": "Household Ben Ali", "address": "12 Rue des Jasmins, Ariana",
+  "gridConnectionId": "GC-1001", "meterId": "MTR-1001", "panelCapacityKw": 6 }
+
+### 2. Error case: suspended connection (SOAP says connected=false -> 422)
+POST {{gw}}/producers
+Content-Type: application/json
+X-API-KEY: {{key}}
+
+{ "name": "Household Hammami", "address": "Rue X", "gridConnectionId": "GC-2001", "meterId": "MTR-9", "panelCapacityKw": 3 }
+
+### 3. Error case: unknown connection (SOAP Fault -> 422)
+POST {{gw}}/producers
+Content-Type: application/json
+X-API-KEY: {{key}}
+
+{ "name": "Ghost", "address": "Nowhere", "gridConnectionId": "GC-9999", "meterId": "MTR-0", "panelCapacityKw": 3 }
+
+### 4. Publish an offer
+POST {{gw}}/producers/1/offers
+Content-Type: application/json
+X-API-KEY: {{key}}
+
+{ "quantityKwh": 20, "slotStart": "2026-12-04T08:00:00Z", "slotEnd": "2026-12-04T16:00:00Z" }
+
+### 5. Browse open offers (public, no key)
+GET {{gw}}/offers
+
+### 6. Current price (REST -> gRPC unary)
+GET {{gw}}/prices/current
+
+### 7. Buy energy (full orchestration)
+POST {{gw}}/exchanges
+Content-Type: application/json
+X-API-KEY: {{key}}
+
+{ "offerId": 1, "buyerName": "Neighbor Sami", "quantityKwh": 5 }
+
+### 8. Exchanges / invoice
+GET {{gw}}/exchanges
+X-API-KEY: {{key}}
+
+###
+GET {{gw}}/exchanges/1/invoice
+X-API-KEY: {{key}}
+
+### 9. Verify a certificate (public link) – replace the code
+GET {{gw}}/certificates/GC-2026-XXXXXXXX/verify
+
+### 10. Without API key -> 401
+POST {{gw}}/exchanges
+Content-Type: application/json
+
+{ "offerId": 1, "buyerName": "Intruder", "quantityKwh": 1 }
+
+### 11. SOAP directly on the Grid Operator (WSDL: http://localhost:8086/ws/grid.wsdl)
+POST http://localhost:8086/ws
+Content-Type: text/xml
+
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:g="http://solarneighbors.com/grid">
+  <soapenv:Body>
+    <g:CheckConnectionRequest><g:gridConnectionId>GC-1002</g:gridConnectionId></g:CheckConnectionRequest>
+  </soapenv:Body>
+</soapenv:Envelope>
+
+### 12. Resilience: circuit breaker state (stop price-service first: docker compose stop price-service)
+GET http://localhost:8082/actuator/circuitbreakers
