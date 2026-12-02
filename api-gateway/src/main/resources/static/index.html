@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolarNeighbors · Local solar energy market</title>
+<style>
+  :root { --bg:#0f1419; --card:#182029; --line:#2a3542; --text:#e6edf3; --muted:#8b98a5;
+          --sun:#f5a524; --green:#2fbf71; --red:#e5484d; --blue:#4c9aff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; } header h1 span { color:var(--sun); }
+  header .key { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:18px; padding:20px 28px; max-width:1400px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .card h2 { margin:0 0 12px; font-size:15px; letter-spacing:.3px; color:var(--muted); text-transform:uppercase; }
+  .wide { grid-column: 1 / -1; }
+  .price { display:flex; align-items:baseline; gap:14px; }
+  .price .value { font-size:44px; font-weight:700; color:var(--sun); font-variant-numeric: tabular-nums; }
+  .price .meta { color:var(--muted); font-size:13px; }
+  canvas { width:100%; height:120px; display:block; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; }
+  input, button { font:inherit; font-size:13px; border-radius:7px; border:1px solid var(--line); background:#0f1419; color:var(--text); padding:7px 9px; }
+  input { width:100%; }
+  button { background:var(--blue); border:none; cursor:pointer; font-weight:600; white-space:nowrap; }
+  button.sun { background:var(--sun); color:#111; } button.green { background:var(--green); color:#062; color:#fff; }
+  form { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+  form button { grid-column: 1 / -1; }
+  .badge { padding:2px 8px; border-radius:20px; font-size:11px; font-weight:700; }
+  .CERTIFIED,.AVAILABLE,.ok { background:rgba(47,191,113,.15); color:var(--green); }
+  .DECLARED,.PENDING,.PARTIALLY_SOLD { background:rgba(245,165,36,.15); color:var(--sun); }
+  .FAILED,.SOLD_OUT,.CANCELLED,.ko { background:rgba(229,72,77,.15); color:var(--red); }
+  .msg { margin-top:10px; font-size:13px; min-height:18px; }
+  .msg.err { color:var(--red); } .msg.ok { color:var(--green); }
+  .flow { font-size:12px; color:var(--muted); line-height:1.6; }
+  .row { display:flex; gap:8px; }
+  code { color:var(--sun); }
+</style>
+</head>
+<body>
+<header>
+  <h1>☀️ Solar<span>Neighbors</span> <small style="color:var(--muted);font-weight:400">local solar energy market</small></h1>
+  <div class="key">X-API-KEY <input id="apiKey" value="solar-secret-key" style="width:170px"></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Live price <small>(gRPC server streaming → SSE)</small></h2>
+    <div class="price"><div class="value" id="price">—</div>
+      <div class="meta" id="priceMeta">connecting…</div></div>
+    <canvas id="chart" width="600" height="120"></canvas>
+  </section>
+
+  <section class="card">
+    <h2>Register a producer <small>(REST → SOAP grid check)</small></h2>
+    <form id="producerForm">
+      <input name="name" placeholder="Household name" value="Household Ben Ali" required>
+      <input name="address" placeholder="Address" value="12 Rue des Jasmins, Ariana" required>
+      <input name="gridConnectionId" placeholder="Grid connection (GC-1001…GC-1005, GC-2001)" value="GC-1001" required>
+      <input name="meterId" placeholder="Meter id (MTR-1001…)" value="MTR-1001" required>
+      <input name="panelCapacityKw" type="number" step="0.1" placeholder="Panel capacity kW" value="6" required>
+      <button class="sun">Register producer</button>
+    </form>
+    <div class="msg" id="producerMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Publish an offer</h2>
+    <form id="offerForm">
+      <input name="producerId" type="number" placeholder="Producer id" required>
+      <input name="quantityKwh" type="number" step="0.1" placeholder="Quantity kWh" value="20" required>
+      <input name="hours" type="number" placeholder="Slot duration (hours)" value="4" required>
+      <button class="sun">Publish offer</button>
+    </form>
+    <div class="msg" id="offerMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Verify a green certificate <small>(public link)</small></h2>
+    <div class="row"><input id="certCode" placeholder="GC-2026-XXXXXXXX"><button id="verifyBtn" class="green">Verify</button></div>
+    <div class="msg" id="certMsg"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Marketplace – open offers</h2>
+    <table><thead><tr><th>#</th><th>Producer</th><th>Grid conn.</th><th>Remaining</th><th>Slot</th><th>Status</th><th style="width:250px">Buy</th></tr></thead>
+      <tbody id="offers"></tbody></table>
+    <div class="msg" id="buyMsg"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Exchanges, invoices & certificates</h2>
+    <table><thead><tr><th>Ref</th><th>Buyer</th><th>Producer</th><th>kWh</th><th>Price</th><th>Total HT</th><th>Status</th><th>Grid declaration</th><th>Certificate</th></tr></thead>
+      <tbody id="exchanges"></tbody></table>
+    <p class="flow">Purchase flow: Gateway → Exchanges (REST) → Producers (REST, offer) → Price (gRPC unary, circuit breaker)
+      → Producers (reservation) → Grid Operator (SOAP, retry + backoff) → invoice → Green Certificates (REST).</p>
+  </section>
+</main>
+
+<script>
+const API = '/api/v1';
+const $ = id => document.getElementById(id);
+const key = () => $('apiKey').value;
+
+async function api(path, options = {}) {
+  const res = await fetch(API + path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', 'X-API-KEY': key(), ...(options.headers || {}) }
+  });
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error((body && (body.message || body.error)) || res.status);
+  return body;
+}
+function msg(el, text, ok) { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); }
+const badge = s => `<span class="badge ${s}">${s}</span>`;
+const fmt = (n, d = 3) => Number(n).toFixed(d);
+const time = t => t ? new Date(t).toLocaleString([], { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+
+// ---------- live price ----------
+const points = [];
+function draw() {
+  const c = $('chart'), g = c.getContext('2d');
+  c.width = c.clientWidth * devicePixelRatio; c.height = 120 * devicePixelRatio;
+  g.scale(devicePixelRatio, devicePixelRatio);
+  const w = c.clientWidth, h = 120;
+  g.clearRect(0, 0, w, h);
+  if (points.length < 2) return;
+  const min = Math.min(...points) * 0.95, max = Math.max(...points) * 1.05 || 1;
+  g.strokeStyle = '#f5a524'; g.lineWidth = 2; g.beginPath();
+  points.forEach((p, i) => {
+    const x = i / (points.length - 1) * w, y = h - (p - min) / (max - min || 1) * (h - 10) - 5;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.stroke();
+}
+function startPriceStream() {
+  const es = new EventSource(API + '/prices/stream');
+  es.addEventListener('price', e => {
+    const p = JSON.parse(e.data);
+    $('price').textContent = fmt(p.pricePerKwh, 4) + ' ' + p.currency + '/kWh';
+    $('priceMeta').innerHTML = `supply <b>${fmt(p.supplyKwh, 1)}</b> kWh · demand <b>${fmt(p.demandKwh, 1)}</b> kWh<br>`
+      + `updated ${new Date(p.computedAt).toLocaleTimeString()}`;
+    points.push(p.pricePerKwh); if (points.length > 60) points.shift();
+    draw();
+  });
+  es.onerror = () => { $('priceMeta').textContent = 'stream interrupted, reconnecting…'; };
+}
+
+// ---------- offers ----------
+async function loadOffers() {
+  try {
+    const offers = await api('/offers');
+    $('offers').innerHTML = offers.map(o => `<tr>
+      <td>${o.id}</td><td>${o.producerName ?? '?'}</td><td>${o.producerGridConnectionId ?? ''}</td>
+      <td>${fmt(o.remainingKwh, 1)} / ${fmt(o.quantityKwh, 1)} kWh</td>
+      <td>${time(o.slotStart)} → ${time(o.slotEnd)}</td><td>${badge(o.status)}</td>
+      <td><div class="row"><input id="buyer-${o.id}" placeholder="Buyer" value="Neighbor Sami">
+          <input id="qty-${o.id}" type="number" step="0.1" value="5" style="width:70px">
+          <button onclick="buy(${o.id})">Buy</button></div></td></tr>`).join('')
+      || '<tr><td colspan="7" style="color:var(--muted)">No open offer yet – register a producer and publish one.</td></tr>';
+  } catch (e) { msg($('buyMsg'), 'Offers: ' + e.message); }
+}
+async function buy(offerId) {
+  try {
+    const ex = await api('/exchanges', { method: 'POST', body: JSON.stringify({
+      offerId, buyerName: $('buyer-' + offerId).value, quantityKwh: parseFloat($('qty-' + offerId).value) }) });
+    msg($('buyMsg'), `${ex.reference}: ${ex.status} – ${fmt(ex.quantityKwh,1)} kWh at ${fmt(ex.unitPrice,4)} ${ex.currency} (${ex.priceSource})`
+      + (ex.certificateCode ? ` – certificate ${ex.certificateCode}` : '') + (ex.failureReason ? ' – ' + ex.failureReason : ''),
+      ex.status !== 'FAILED');
+    if (ex.certificateCode) $('certCode').value = ex.certificateCode;
+    refresh();
+  } catch (e) { msg($('buyMsg'), e.message); }
+}
+
+// ---------- exchanges ----------
+async function loadExchanges() {
+  try {
+    const list = await api('/exchanges');
+    $('exchanges').innerHTML = list.map(x => `<tr>
+      <td>${x.reference}</td><td>${x.buyerName}</td><td>${x.producerName ?? x.producerId}</td>
+      <td>${fmt(x.quantityKwh, 1)}</td><td>${fmt(x.unitPrice, 4)} <small style="color:var(--muted)">${x.priceSource}</small></td>
+      <td>${fmt(x.totalAmount)} ${x.currency}</td><td>${badge(x.status)}</td>
+      <td>${x.gridDeclarationId ?? (x.failureReason ? '<small>' + x.failureReason + '</small>' : '')}</td>
+      <td>${x.certificateCode ? `<a href="#" style="color:var(--green)" onclick="$('certCode').value='${x.certificateCode}';verify();return false">${x.certificateCode}</a>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="9" style="color:var(--muted)">No exchange yet.</td></tr>';
+  } catch (e) { $('exchanges').innerHTML = `<tr><td colspan="9" class="msg err">${e.message}</td></tr>`; }
+}
+
+// ---------- forms ----------
+$('producerForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  f.panelCapacityKw = parseFloat(f.panelCapacityKw);
+  try {
+    const p = await api('/producers', { method: 'POST', body: JSON.stringify(f) });
+    msg($('producerMsg'), `Producer #${p.id} registered – grid verified (zone ${p.gridZone})`, true);
+    $('offerForm').producerId.value = p.id;
+  } catch (e) { msg($('producerMsg'), e.message); }
+};
+$('offerForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const start = new Date(), end = new Date(start.getTime() + f.hours * 3600e3);
+  try {
+    const o = await api(`/producers/${f.producerId}/offers`, { method: 'POST', body: JSON.stringify({
+      quantityKwh: parseFloat(f.quantityKwh), slotStart: start.toISOString(), slotEnd: end.toISOString() }) });
+    msg($('offerMsg'), `Offer #${o.id} published: ${o.quantityKwh} kWh`, true);
+    loadOffers();
+  } catch (e) { msg($('offerMsg'), e.message); }
+};
+async function verify() {
+  const code = $('certCode').value.trim(); if (!code) return;
+  try {
+    const r = await api(`/certificates/${encodeURIComponent(code)}/verify`);
+    const c = r.certificate;
+    msg($('certMsg'), r.valid
+      ? `✔ ${r.reason}: ${fmt(c.energyKwh,1)} kWh ${c.energySource} from ${c.producerName} to ${c.buyerName}, grid declaration ${c.gridDeclarationId}`
+      : `✘ ${r.reason}`, r.valid);
+  } catch (e) { msg($('certMsg'), e.message); }
+}
+$('verifyBtn').onclick = verify;
+
+function refresh() { loadOffers(); loadExchanges(); }
+startPriceStream();
+refresh();
+setInterval(loadExchanges, 10000);
+</script>
+</body>
+</html>
