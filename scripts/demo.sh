@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 # End-to-end demo through the gateway. Requires: curl (+ jq optional). Works in Git Bash on Windows.
-set -e
 GW=${GW:-http://localhost:8080/api/v1}
 KEY=${KEY:-solar-secret-key}
 J='Content-Type: application/json'
-pretty() { if command -v jq >/dev/null; then jq .; else cat; echo; fi; }
+# -sS: silent but show errors; print HTTP status after each body
+curl() { command curl -sS -w '\n[HTTP %{http_code}]\n' "$@"; }
+pretty() { cat; }
 step() { echo; echo "=== $* ==="; }
+
+step "0. Is the gateway up?"
+if ! command curl -s -o /dev/null http://localhost:8080/actuator/health; then
+  echo "Gateway not reachable on http://localhost:8080"
+  echo "-> run: docker compose ps   (all services must be 'healthy')"
+  echo "-> logs of a failing service: docker compose logs <service-name> --tail 80"
+  exit 1
+fi
+echo "Gateway UP"
 
 step "1. Register producers (REST -> SOAP CheckConnection)"
 curl -s -X POST "$GW/producers" -H "$J" -H "X-API-KEY: $KEY" \
