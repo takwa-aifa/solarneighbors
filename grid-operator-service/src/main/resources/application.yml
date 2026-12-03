@@ -1,0 +1,29 @@
+server:
+  port: ${PORT:8086}
+
+spring:
+  application:
+    name: grid-operator-service
+  datasource:
+    # H2 file database (persisted in a Docker volume mounted on /data)
+    url: jdbc:h2:file:${GRID_DB_PATH:./data/gridoperator}
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  webservices:
+    path: /ws
+    servlet:
+      init:
+        transformWsdlLocations: true
+  h2:
+    console:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
