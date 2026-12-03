@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://solarneighbors.com/grid"
+           targetNamespace="http://solarneighbors.com/grid"
+           elementFormDefault="qualified">
+
+    <!-- CheckConnection: is this household connected to the grid? -->
+    <xs:element name="CheckConnectionRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="gridConnectionId" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="CheckConnectionResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="gridConnectionId" type="xs:string"/>
+                <xs:element name="connected" type="xs:boolean"/>
+                <xs:element name="status" type="tns:ConnectionStatus"/>
+                <xs:element name="zone" type="xs:string"/>
+                <xs:element name="maxInjectionKw" type="xs:double"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- DeclareInjection: record energy fed into the grid for an exchange -->
+    <xs:element name="DeclareInjectionRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="gridConnectionId" type="xs:string"/>
+                <xs:element name="energyKwh" type="tns:PositiveEnergy"/>
+                <xs:element name="exchangeReference" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="DeclareInjectionResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationId" type="xs:string"/>
+                <xs:element name="accepted" type="xs:boolean"/>
+                <xs:element name="gridConnectionId" type="xs:string"/>
+                <xs:element name="energyKwh" type="xs:double"/>
+                <xs:element name="declaredAt" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:simpleType name="ConnectionStatus">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="ACTIVE"/>
+            <xs:enumeration value="SUSPENDED"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="PositiveEnergy">
+        <xs:restriction base="xs:double">
+            <xs:minExclusive value="0"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>
