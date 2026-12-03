@@ -15,14 +15,13 @@ x-db-env: &db-env
 services:
   # ---------------- Storage ----------------
   postgres:
-    image: postgres:16-alpine
+    build: ./docker/postgres
     environment:
       POSTGRES_USER: solar
       POSTGRES_PASSWORD: solar
       POSTGRES_DB: solar
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     ports:
       - "5432:5432"
     networks: [solar-net]
