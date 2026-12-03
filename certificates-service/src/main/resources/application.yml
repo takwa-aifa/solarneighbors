@@ -1,0 +1,29 @@
+server:
+  port: ${PORT:8083}
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: certificates-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/certificates_db
+    username: ${DB_USER:solar}
+    password: ${DB_PASSWORD:solar}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+certificates:
+  signing-secret: ${CERT_SECRET:change-me-solar-secret}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
