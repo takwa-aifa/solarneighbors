@@ -1,0 +1,59 @@
+server:
+  port: ${PORT:8080}
+
+gateway:
+  api-key: ${API_KEY:solar-secret-key}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
+      httpclient:
+        connect-timeout: 3000
+        response-timeout: 15s
+      routes:
+        # /api/v1/producers/** and /api/v1/offers/**  ->  Producers & Offers (REST)
+        - id: producers-service
+          uri: ${PRODUCERS_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/producers/**,/api/v1/offers/**
+          filters:
+            - StripPrefix=2
+        # Live SSE price stream: no response timeout
+        - id: exchanges-price-stream
+          uri: ${EXCHANGES_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/prices/stream
+          filters:
+            - StripPrefix=2
+          metadata:
+            response-timeout: -1
+        # /api/v1/exchanges/**, /api/v1/invoices/**, /api/v1/prices/**  ->  Exchanges & Invoices (REST)
+        - id: exchanges-service
+          uri: ${EXCHANGES_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/exchanges/**,/api/v1/invoices/**,/api/v1/prices/**
+          filters:
+            - StripPrefix=2
+        # /api/v1/certificates/**  ->  Green Certificates (REST)
+        - id: certificates-service
+          uri: ${CERTIFICATES_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/v1/certificates/**
+          filters:
+            - StripPrefix=2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
